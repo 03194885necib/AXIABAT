@@ -51,6 +51,23 @@ const getNextArticleCode = (articles) => {
   return code;
 };
 
+const addArticleSeq = async (db, data) => {
+  const counterRef = doc(db, "counters", "articles");
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(counterRef);
+    const next = (snap.exists() ? snap.data().last : 0) + 1;
+    const suffix = String(next).padStart(3, "0");
+    const articleRef = doc(db, "articles", `catalog-art-${suffix}`);
+    const existing = await tx.get(articleRef);
+    if (existing.exists()) {
+      throw new Error(`catalog-art-${suffix} existe déjà : compteur à corriger`);
+    }
+    tx.set(articleRef, { ...data, numero: `ART-${suffix}` });
+    tx.set(counterRef, { last: next });
+    return { id: articleRef.id, numero: `ART-${suffix}` };
+  });
+};
+
 export default function BaseArticles() {
   const navigate = useNavigate();
   const { userProfile, currentUser } = useAuth();
