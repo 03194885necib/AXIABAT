@@ -1283,7 +1283,7 @@ const TenderCard = () => {
   const handleSaveNewArticleProjet = async () => {
     try {
       // Ajouter la logique pour sauvegarder dans Firestore
-      const newArticleRef = await addDoc(collection(db, 'articlesProjets'), {
+      const newArticleRef = await addDoc(collection(db, 'articlesProjet'), {
         ...newArticleProjet,
         articleOriginalId: currentArticleToModify.id,
         dateCreation: new Date()
