@@ -14,6 +14,10 @@ const ADMIN_UID = "test-admin";
 const WRITER_UID = "test-writer";
 const VIEWER_UID = "test-viewer";
 const INACTIVE_UID = "test-inactive";
+const CHEF_UID = "test-chef";
+const TARGET_ROLE_UID = "test-target-role";
+const TARGET_STATUS_UID = "test-target-status";
+const TARGET_DELETE_UID = "test-target-delete";
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 const firestoreRules = fs.readFileSync(
@@ -64,6 +68,10 @@ async function seedProfiles() {
         actif: false,
         displayName: "Emulator Inactive",
       }),
+      db.doc(`users/${CHEF_UID}`).set({ role: "chef_projet", actif: true, displayName: "Emulator Chef" }),
+      db.doc(`users/${TARGET_ROLE_UID}`).set({ role: "viewer", actif: true, displayName: "Target Role" }),
+      db.doc(`users/${TARGET_STATUS_UID}`).set({ role: "viewer", actif: true, displayName: "Target Status" }),
+      db.doc(`users/${TARGET_DELETE_UID}`).set({ role: "viewer", actif: true, displayName: "Target Delete" }),
     ]);
   });
 }
@@ -248,6 +256,87 @@ async function main() {
           .put(new Uint8Array(MAX_UPLOAD_BYTES + 1024 * 1024), { contentType: "application/pdf" })
       );
     });
+    await check("admin changes another account's role with a consistent ROLE_CHANGED log", async () => {
+      const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
+      const batch = db.batch();
+      batch.update(db.doc(`users/${TARGET_ROLE_UID}`), { role: "conducteur", updatedAt: new Date() });
+      batch.set(db.doc("logs_activite/role-changed-ok"), {
+        uid: ADMIN_UID,
+        action: "ROLE_CHANGED",
+        date: new Date(),
+        détail: { targetUid: TARGET_ROLE_UID, previousRole: "viewer", newRole: "conducteur" },
+      });
+      await assertSucceeds(batch.commit());
+    });
+
+    await check("ROLE_CHANGED logs that do not match the account change are rejected", async () => {
+      const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
+      const wrongPrevious = db.batch();
+      wrongPrevious.update(db.doc(`users/${TARGET_DELETE_UID}`), { role: "conducteur", updatedAt: new Date() });
+      wrongPrevious.set(db.doc("logs_activite/role-changed-bad-previous"), {
+        uid: ADMIN_UID,
+        action: "ROLE_CHANGED",
+        date: new Date(),
+        détail: { targetUid: TARGET_DELETE_UID, previousRole: "admin", newRole: "conducteur" },
+      });
+      await assertFails(wrongPrevious.commit());
+
+      await assertFails(db.doc("logs_activite/role-changed-alone").set({
+        uid: ADMIN_UID,
+        action: "ROLE_CHANGED",
+        date: new Date(),
+        détail: { targetUid: TARGET_DELETE_UID, previousRole: "viewer", newRole: "admin" },
+      }));
+    });
+
+    await check("admin deactivates then reactivates an account with matching logs", async () => {
+      const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
+      const off = db.batch();
+      off.update(db.doc(`users/${TARGET_STATUS_UID}`), { actif: false, updatedAt: new Date() });
+      off.set(db.doc("logs_activite/status-off"), {
+        uid: ADMIN_UID,
+        action: "ACCOUNT_DEACTIVATED",
+        date: new Date(),
+        détail: { targetUid: TARGET_STATUS_UID, actif: false },
+      });
+      await assertSucceeds(off.commit());
+
+      const on = db.batch();
+      on.update(db.doc(`users/${TARGET_STATUS_UID}`), { actif: true, updatedAt: new Date() });
+      on.set(db.doc("logs_activite/status-on"), {
+        uid: ADMIN_UID,
+        action: "ACCOUNT_ACTIVATED",
+        date: new Date(),
+        détail: { targetUid: TARGET_STATUS_UID, actif: true },
+      });
+      await assertSucceeds(on.commit());
+    });
+
+    await check("only an admin can delete another profile, never their own", async () => {
+      const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+      await assertFails(viewerDb.doc(`users/${TARGET_ROLE_UID}`).delete());
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+      await assertFails(adminDb.doc(`users/${ADMIN_UID}`).delete());
+      await assertSucceeds(adminDb.doc(`users/${TARGET_DELETE_UID}`).delete());
+    });
+
+    await check("unauthenticated access to business data and profiles is denied", async () => {
+      const db = testEnv.unauthenticatedContext().firestore();
+      await assertFails(db.doc("projects/anon-test").get());
+      await assertFails(db.doc("projects/anon-test").set({ test: true }));
+      await assertFails(db.doc(`users/${ADMIN_UID}`).get());
+    });
+
+    await check("chef_projet writes business data; only admin can list users", async () => {
+      const chefDb = testEnv.authenticatedContext(CHEF_UID).firestore();
+      await assertSucceeds(chefDb.doc("projects/chef-test").set({ test: true }));
+      await assertFails(chefDb.collection("users").get());
+      const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+      await assertFails(viewerDb.collection("users").get());
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+      await assertSucceeds(adminDb.collection("users").get());
+    });
+
   } finally {
     await testEnv.cleanup();
   }
