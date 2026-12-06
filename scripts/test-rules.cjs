@@ -14,10 +14,14 @@ const ADMIN_UID = "test-admin";
 const WRITER_UID = "test-writer";
 const VIEWER_UID = "test-viewer";
 const INACTIVE_UID = "test-inactive";
+const CHEF_UID = "test-chef";
+const TARGET_ROLE_UID = "test-target-role";
+const TARGET_STATUS_UID = "test-target-status";
+const TARGET_DELETE_UID = "test-target-delete";
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 const firestoreRules = fs.readFileSync(
-  path.join(__dirname, "..", "firestore.rules.phase2b"),
+  path.join(__dirname, "..", "firestore.rules.phase3"),
   "utf8"
 );
 const storageRules = fs.readFileSync(
@@ -64,6 +68,10 @@ async function seedProfiles() {
         actif: false,
         displayName: "Emulator Inactive",
       }),
+      db.doc(`users/${CHEF_UID}`).set({ role: "chef_projet", actif: true, displayName: "Emulator Chef" }),
+      db.doc(`users/${TARGET_ROLE_UID}`).set({ role: "viewer", actif: true, displayName: "Target Role" }),
+      db.doc(`users/${TARGET_STATUS_UID}`).set({ role: "viewer", actif: true, displayName: "Target Status" }),
+      db.doc(`users/${TARGET_DELETE_UID}`).set({ role: "viewer", actif: true, displayName: "Target Delete" }),
     ]);
   });
 }
@@ -162,7 +170,7 @@ async function main() {
 
     await check("active writer can write business data", async () => {
       const db = testEnv.authenticatedContext(WRITER_UID).firestore();
-      await assertSucceeds(db.doc("projects/writer-test").set({ test: true }));
+      await assertSucceeds(db.doc("deadlines/writer-test").set({ test: true }));
     });
 
     await check("inactive profile cannot read business data", async () => {
@@ -248,6 +256,187 @@ async function main() {
           .put(new Uint8Array(MAX_UPLOAD_BYTES + 1024 * 1024), { contentType: "application/pdf" })
       );
     });
+    await check("admin changes another account's role with a consistent ROLE_CHANGED log", async () => {
+      const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
+      const batch = db.batch();
+      batch.update(db.doc(`users/${TARGET_ROLE_UID}`), { role: "conducteur", updatedAt: new Date() });
+      batch.set(db.doc("logs_activite/role-changed-ok"), {
+        uid: ADMIN_UID,
+        action: "ROLE_CHANGED",
+        date: new Date(),
+        détail: { targetUid: TARGET_ROLE_UID, previousRole: "viewer", newRole: "conducteur" },
+      });
+      await assertSucceeds(batch.commit());
+    });
+
+    await check("ROLE_CHANGED logs that do not match the account change are rejected", async () => {
+      const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
+      const wrongPrevious = db.batch();
+      wrongPrevious.update(db.doc(`users/${TARGET_DELETE_UID}`), { role: "conducteur", updatedAt: new Date() });
+      wrongPrevious.set(db.doc("logs_activite/role-changed-bad-previous"), {
+        uid: ADMIN_UID,
+        action: "ROLE_CHANGED",
+        date: new Date(),
+        détail: { targetUid: TARGET_DELETE_UID, previousRole: "admin", newRole: "conducteur" },
+      });
+      await assertFails(wrongPrevious.commit());
+
+      await assertFails(db.doc("logs_activite/role-changed-alone").set({
+        uid: ADMIN_UID,
+        action: "ROLE_CHANGED",
+        date: new Date(),
+        détail: { targetUid: TARGET_DELETE_UID, previousRole: "viewer", newRole: "admin" },
+      }));
+    });
+
+    await check("admin deactivates then reactivates an account with matching logs", async () => {
+      const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
+      const off = db.batch();
+      off.update(db.doc(`users/${TARGET_STATUS_UID}`), { actif: false, updatedAt: new Date() });
+      off.set(db.doc("logs_activite/status-off"), {
+        uid: ADMIN_UID,
+        action: "ACCOUNT_DEACTIVATED",
+        date: new Date(),
+        détail: { targetUid: TARGET_STATUS_UID, actif: false },
+      });
+      await assertSucceeds(off.commit());
+
+      const on = db.batch();
+      on.update(db.doc(`users/${TARGET_STATUS_UID}`), { actif: true, updatedAt: new Date() });
+      on.set(db.doc("logs_activite/status-on"), {
+        uid: ADMIN_UID,
+        action: "ACCOUNT_ACTIVATED",
+        date: new Date(),
+        détail: { targetUid: TARGET_STATUS_UID, actif: true },
+      });
+      await assertSucceeds(on.commit());
+    });
+
+    await check("only an admin can delete another profile, never their own", async () => {
+      const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+      await assertFails(viewerDb.doc(`users/${TARGET_ROLE_UID}`).delete());
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+      await assertFails(adminDb.doc(`users/${ADMIN_UID}`).delete());
+      await assertSucceeds(adminDb.doc(`users/${TARGET_DELETE_UID}`).delete());
+    });
+
+    await check("unauthenticated access to business data and profiles is denied", async () => {
+      const db = testEnv.unauthenticatedContext().firestore();
+      await assertFails(db.doc("projects/anon-test").get());
+      await assertFails(db.doc("projects/anon-test").set({ test: true }));
+      await assertFails(db.doc(`users/${ADMIN_UID}`).get());
+    });
+
+    await check("chef_projet writes business data; only admin can list users", async () => {
+      const chefDb = testEnv.authenticatedContext(CHEF_UID).firestore();
+      await assertSucceeds(chefDb.doc("projects/chef-test").set({ test: true }));
+      await assertFails(chefDb.collection("users").get());
+      const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+      await assertFails(viewerDb.collection("users").get());
+      const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+      await assertSucceeds(adminDb.collection("users").get());
+    });
+
+    const as = (uid) => testEnv.authenticatedContext(uid).firestore();
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await context.firestore().doc("users/test-noactif").set({ role: "admin", displayName: "No Actif" });
+    });
+
+    await check("phase3 conducteur: contributor scope succeeds, manager scope is denied", async () => {
+      const db = as(WRITER_UID);
+      await assertSucceeds(db.doc("deadlines/c-dead").set({ t: 1 }));
+      await assertSucceeds(db.doc("journauxDeChantier/c-journal").set({ t: 1 }));
+      await assertSucceeds(db.doc("projets/p-sub/journalDeChantier/j1").set({ t: 1 }));
+      await assertSucceeds(db.doc("projets/p-sub/notesCalculDelais/n1").set({ t: 1 }));
+      await assertSucceeds(db.doc("articlesProjet/c-ap").set({ t: 1 }));
+      await assertSucceeds(db.doc("décomptes/c-dec").set({ t: 1 }));
+      await assertSucceeds(db.doc("décomptes/c-dec/ArticlesDecompte/a1").set({ t: 1 }));
+      await assertFails(db.doc("projets/p-conducteur").set({ t: 1 }));
+      await assertFails(db.doc("projets/p-sub/ArticlesProjet/a1").set({ t: 1 }));
+      await assertFails(db.doc("articles/c-art").set({ t: 1 }));
+      await assertFails(db.doc("categories/c-cat").set({ t: 1 }));
+      await assertFails(db.doc("counters/articles").set({ last: 1 }));
+      await assertFails(db.doc("deadlines/c-dead").delete());
+    });
+
+    await check("phase3 chef_projet: manager scope succeeds, project deletion is admin-only", async () => {
+      const db = as(CHEF_UID);
+      await assertSucceeds(db.doc("projets/p-chef").set({ t: 1 }));
+      await assertSucceeds(db.doc("projets/p-chef/ArticlesProjet/a1").set({ t: 1 }));
+      await assertSucceeds(db.doc("projets/p-chef/tableauxDeBord/t1").set({ t: 1 }));
+      await assertSucceeds(db.doc("articles/ch-art").set({ t: 1 }));
+      await assertSucceeds(db.doc("categories/ch-cat").set({ t: 1 }));
+      await assertSucceeds(db.doc("counters/articles").set({ last: 1 }));
+      await assertSucceeds(db.doc("counters/articles").get());
+      await assertSucceeds(db.doc("deadlines/c-dead").delete());
+      await assertFails(db.doc("projets/p-chef").delete());
+      await assertFails(db.doc("articles/ch-art").delete());
+    });
+
+    await check("phase3 admin can delete projects and articles", async () => {
+      const db = as(ADMIN_UID);
+      await assertSucceeds(db.doc("projets/p-chef").delete());
+      await assertSucceeds(db.doc("articles/ch-art").delete());
+    });
+
+    await check("phase3 viewer reads business data but cannot write or read counters", async () => {
+      const db = as(VIEWER_UID);
+      await assertSucceeds(db.doc("projets/p-sub").get());
+      await assertSucceeds(db.doc("articles/ch-art").get());
+      await assertSucceeds(db.doc("deadlines/c-dead").get());
+      await assertSucceeds(db.doc("décomptes/c-dec").get());
+      await assertSucceeds(db.doc("journauxDeChantier/c-journal").get());
+      await assertFails(db.doc("deadlines/v-dead").set({ t: 1 }));
+      await assertFails(db.doc("journauxDeChantier/v-j").set({ t: 1 }));
+      await assertFails(db.doc("décomptes/v-d").set({ t: 1 }));
+      await assertFails(db.doc("projets/v-p").set({ t: 1 }));
+      await assertFails(db.doc("articles/v-a").set({ t: 1 }));
+      await assertFails(db.doc("counters/articles").get());
+    });
+
+    await check("phase3 inactive profile and profile without actif are denied", async () => {
+      const inactive = as(INACTIVE_UID);
+      await assertFails(inactive.doc("articles/ch-art").get());
+      await assertFails(inactive.doc("deadlines/c-dead").get());
+      const noActif = as("test-noactif");
+      await assertFails(noActif.doc("projets/p-sub").get());
+      await assertFails(noActif.collection("users").get());
+      await assertFails(noActif.doc("users/test-new").set({
+        displayName: "X", email: "x@example.test", role: "viewer",
+        actif: true, createdAt: new Date(), createdBy: "test-noactif",
+      }));
+    });
+
+    await check("phase3 anonymous cannot read or write any business collection", async () => {
+      const db = testEnv.unauthenticatedContext().firestore();
+      await assertFails(db.doc("articles/ch-art").get());
+      await assertFails(db.doc("deadlines/c-dead").get());
+      await assertFails(db.doc("décomptes/c-dec").get());
+      await assertFails(db.doc("counters/articles").get());
+      await assertFails(db.doc("deadlines/anon").set({ t: 1 }));
+    });
+
+    await check("phase3 default deny: uncovered collections are refused even for admin", async () => {
+      const db = as(ADMIN_UID);
+      await assertFails(db.doc("projectArticles/x").set({ t: 1 }));
+      await assertFails(db.doc("articlesProjets/x").set({ t: 1 }));
+      await assertFails(db.doc("ArticlesDecompte/x").set({ t: 1 }));
+      await assertFails(db.doc("projectArticles/x").get());
+    });
+
+    await check("phase3 activity log: only admin reads; non-admin cannot forge entries", async () => {
+      const forged = {
+        uid: CHEF_UID,
+        action: "ACCOUNT_CREATED",
+        date: new Date(),
+        détail: { targetUid: "someone", role: "admin" },
+      };
+      await assertFails(as(CHEF_UID).doc("logs_activite/forged-chef").set(forged));
+      await assertFails(as(VIEWER_UID).doc("logs_activite/forged-viewer").set({ ...forged, uid: VIEWER_UID }));
+      await assertFails(as(VIEWER_UID).collection("logs_activite").get());
+      await assertSucceeds(as(ADMIN_UID).collection("logs_activite").get());
+    });
+
   } finally {
     await testEnv.cleanup();
   }
