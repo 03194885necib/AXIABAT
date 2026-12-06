@@ -1,0 +1,251 @@
+// PHASE 3 — PROPOSITION NON DEPLOYEE.
+// users + logs_activite : identiques a phase2b (comptes admin seul, journal coherent).
+// Donnees metier : granularite par role de la production (2026-12-05), actif == true explicite.
+// Collections non listees : refus par defaut.
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasActiveAccount() {
+      return signedIn()
+        && exists(userPath(request.auth.uid))
+        && get(userPath(request.auth.uid)).data.get('actif', false) == true;
+    }
+
+    function roleOf() {
+      return get(userPath(request.auth.uid)).data.get('role', '');
+    }
+
+    function isAdmin() {
+      return hasActiveAccount() && roleOf() == 'admin';
+    }
+
+    function isManager() {
+      return hasActiveAccount() && roleOf() in ['admin', 'chef_projet'];
+    }
+
+    function isContributor() {
+      return hasActiveAccount() && roleOf() in ['admin', 'chef_projet', 'conducteur'];
+    }
+
+    function validRole(role) {
+      return role in ['admin', 'chef_projet', 'conducteur', 'viewer'];
+    }
+
+    function hasNoPasswordField(data) {
+      return !data.keys().hasAny(['password']);
+    }
+
+    function validAdminAccountCreate() {
+      return request.resource.data.keys().hasAll([
+          'displayName', 'email', 'role', 'actif', 'createdAt', 'createdBy'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'displayName', 'email', 'role', 'actif', 'createdAt', 'createdBy'
+        ])
+        && request.resource.data.displayName is string
+        && request.resource.data.email is string
+        && validRole(request.resource.data.role)
+        && request.resource.data.actif is bool
+        && request.resource.data.actif == true
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdBy == request.auth.uid
+        && hasNoPasswordField(request.resource.data);
+    }
+
+    function logRoleChangeMatchesAccount() {
+      let detail = request.resource.data.get('détail', {});
+      let targetUid = detail.get('targetUid', '');
+      let targetPath = userPath(targetUid);
+
+      return detail.keys().hasAll(['targetUid', 'previousRole', 'newRole'])
+        && detail.keys().hasOnly(['targetUid', 'previousRole', 'newRole'])
+        && targetUid is string
+        && targetUid != request.auth.uid
+        && validRole(detail.get('previousRole', ''))
+        && validRole(detail.get('newRole', ''))
+        && exists(targetPath)
+        && get(targetPath).data.get('role', '') == detail.previousRole
+        && existsAfter(targetPath)
+        && getAfter(targetPath).data.get('role', '') == detail.newRole;
+    }
+
+    function logStatusChangeMatchesAccount(expectedStatus) {
+      let detail = request.resource.data.get('détail', {});
+      let targetUid = detail.get('targetUid', '');
+      let targetPath = userPath(targetUid);
+
+      return detail.keys().hasAll(['targetUid', 'actif'])
+        && detail.keys().hasOnly(['targetUid', 'actif'])
+        && targetUid is string
+        && targetUid != request.auth.uid
+        && detail.actif is bool
+        && detail.actif == expectedStatus
+        && exists(targetPath)
+        && get(targetPath).data.get('actif', true) != detail.actif
+        && existsAfter(targetPath)
+        && getAfter(targetPath).data.get('actif', false) == detail.actif;
+    }
+
+    function logAccountCreatedMatchesAccount() {
+      let detail = request.resource.data.get('détail', {});
+      let targetUid = detail.get('targetUid', '');
+      let targetPath = userPath(targetUid);
+
+      return detail.keys().hasAll(['targetUid', 'role'])
+        && detail.keys().hasOnly(['targetUid', 'role'])
+        && targetUid is string
+        && targetUid != request.auth.uid
+        && validRole(detail.get('role', ''))
+        && !exists(targetPath)
+        && existsAfter(targetPath)
+        && getAfter(targetPath).data.get('role', '') == detail.role;
+    }
+
+    function validActivityLog() {
+      return request.resource.data.keys().hasAll(['uid', 'action', 'date', 'détail'])
+        && request.resource.data.keys().hasOnly(['uid', 'action', 'date', 'détail'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.date is timestamp
+        && request.resource.data.get('détail', {}) is map
+        && (
+          (request.resource.data.action == 'ROLE_CHANGED' && logRoleChangeMatchesAccount())
+          || (request.resource.data.action == 'ACCOUNT_ACTIVATED' && logStatusChangeMatchesAccount(true))
+          || (request.resource.data.action == 'ACCOUNT_DEACTIVATED' && logStatusChangeMatchesAccount(false))
+          || (request.resource.data.action == 'ACCOUNT_CREATED' && logAccountCreatedMatchesAccount())
+        );
+    }
+
+    // ===== Utilisateurs =====
+    match /users/{uid} {
+      allow get: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && uid != request.auth.uid
+        && validAdminAccountCreate();
+
+      allow update: if hasNoPasswordField(request.resource.data)
+        && (
+          (
+            isAdmin()
+            && uid != request.auth.uid
+            && validRole(request.resource.data.get('role', ''))
+            && request.resource.data.get('actif', resource.data.get('actif', true)) is bool
+          ) || (
+            hasActiveAccount()
+            && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && uid != request.auth.uid;
+    }
+
+    // ===== Journal d'activite : ajout seul, coherent avec le compte =====
+    match /logs_activite/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && validActivityLog();
+      allow update, delete: if false;
+    }
+
+    // ===== Catalogue =====
+    match /articles/{id} {
+      allow read: if hasActiveAccount();
+      allow create, update: if isManager();
+      allow delete: if isAdmin();
+    }
+    match /categories/{id} {
+      allow read: if hasActiveAccount();
+      allow create, update: if isManager();
+      allow delete: if isAdmin();
+    }
+    // Inchange (code addArticleSeq non branche) : a durcir quand il sera utilise.
+    match /counters/{id} {
+      allow read, write: if isManager();
+    }
+
+    // ===== Projets et sous-collections =====
+    match /projets/{id} {
+      allow read: if hasActiveAccount();
+      allow create, update: if isManager();
+      allow delete: if isAdmin();
+
+      match /ArticlesProjet/{docId} {
+        allow read: if hasActiveAccount();
+        allow create, update, delete: if isManager();
+      }
+      match /articles/{docId} {
+        allow read: if hasActiveAccount();
+        allow create, update, delete: if isManager();
+      }
+      match /journalDeChantier/{docId} {
+        allow read: if hasActiveAccount();
+        allow create, update: if isContributor();
+        allow delete: if isManager();
+      }
+      match /notesCalculDelais/{docId} {
+        allow read: if hasActiveAccount();
+        allow create, update: if isContributor();
+        allow delete: if isManager();
+      }
+      match /decompteTableauxComparatifs/{docId} {
+        allow read: if hasActiveAccount();
+        allow create, update, delete: if isManager();
+      }
+      match /tableauxDeBord/{docId} {
+        allow read: if hasActiveAccount();
+        allow create, update, delete: if isManager();
+      }
+    }
+    match /projects/{id} {
+      allow read: if hasActiveAccount();
+      allow create, update: if isManager();
+      allow delete: if isAdmin();
+    }
+    match /articlesProjet/{id} {
+      allow read: if hasActiveAccount();
+      allow create, update: if isContributor();
+      allow delete: if isManager();
+    }
+
+    // ===== Decomptes (nom accentue : traite par joker) =====
+    match /{col}/{id} {
+      allow read: if col == 'décomptes' && hasActiveAccount();
+      allow create, update: if col == 'décomptes' && isContributor();
+      allow delete: if col == 'décomptes' && isManager();
+    }
+    match /{col}/{id}/ArticlesDecompte/{aid} {
+      allow read: if col == 'décomptes' && hasActiveAccount();
+      allow create, update: if col == 'décomptes' && isContributor();
+      allow delete: if col == 'décomptes' && isManager();
+    }
+
+    // ===== Delais et journaux =====
+    match /deadlines/{id} {
+      allow read: if hasActiveAccount();
+      allow create, update: if isContributor();
+      allow delete: if isManager();
+    }
+    match /journauxDeChantier/{id} {
+      allow read: if hasActiveAccount();
+      allow create, update: if isContributor();
+      allow delete: if isManager();
+    }
+
+    // ===== Refus par defaut =====
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

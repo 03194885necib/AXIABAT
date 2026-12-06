@@ -1,6 +1,6 @@
 {
   "firestore": {
-    "rules": "firestore.rules.phase2b"
+    "rules": "firestore.rules.phase3"
   },
   "storage": {
     "rules": "storage.rules.phase2"
