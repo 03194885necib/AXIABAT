@@ -3,8 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { db } from "../../firebase";
 import {
   collection, getDocs, addDoc, updateDoc,
-  deleteDoc, doc, serverTimestamp, query, orderBy,
-} from "firebase/firestore";
+  deleteDoc, doc, serverTimestamp, query, orderBy, runTransaction } from "firebase/firestore";
 import { useAuth } from "../../context/AuthContext";
 import {
   getArticleCatalogDatabaseState,
