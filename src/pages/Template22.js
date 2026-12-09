@@ -1,5 +1,4 @@
-import { color } from "chart.js/helpers";
-import React, { useState } from "react";  
+import React from "react";
 import { Link, Outlet } from "react-router-dom";  
 
 export function Template22(){  
