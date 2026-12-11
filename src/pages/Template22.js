@@ -69,7 +69,7 @@ export function Template22(){
                 </li>
 
                 <li>
-                <Link to="/template/Projects" > 
+                <Link to="/template/GestionProjets" > 
 
                         <span class="icon">
                             <ion-icon name="people-outline"></ion-icon>
