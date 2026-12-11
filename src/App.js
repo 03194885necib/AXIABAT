@@ -23,6 +23,7 @@ import Catégorie from "./pages/Catégories/Categorie";
 import Test from "./pages/Project/test";
 import AjouterProjet from "./pages/Project2/Project2";
 import ProjectForm from "./pages/Project3/ProjectForm";
+import GestionProjets from "./pages/Project3/GestionProjets";
 import TestProjet from "./Components/FicheProjet/TestProjet";
 import FirstPage from "./Components/FirstPage/FirstPage";
 import FicheProjet from "./Components/FicheProjet/FicheProjet";
@@ -281,6 +282,7 @@ function App() {
         <Route path="Test" element={<Test />} />
         <Route path="AjouterProjet" element={<AjouterProjet />} />
         <Route path="ProjectForm" element={<ProjectForm />} />
+        <Route path="GestionProjets" element={<GestionProjets />} />
       </Route>
 
       {/* 404 — redirect to login */}
