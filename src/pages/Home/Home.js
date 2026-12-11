@@ -20,7 +20,7 @@ import "./Home.css";
 
 const navigationItems = [
   { label: "Home", icon: FiGrid, route: "/home" },
-  { label: "Projets", icon: FiFolder, route: "/Project3" },
+  { label: "Projets", icon: FiFolder, route: "/GestionProjets" },
   { label: "Journal", icon: FiBookOpen, route: "/JournalChantier" },
   { label: "Délais", icon: FiClock, route: "/Délais" },
   { label: "Budget", icon: FiCreditCard, route: "/BudgetDashboard" },
@@ -35,7 +35,7 @@ const modules = [
     icon: FiFolder,
     title: "Gestion des projets",
     description: "Créer, organiser et suivre les projets BTP.",
-    route: "/Project3",
+    route: "/GestionProjets",
     tone: "blue",
   },
   {

@@ -114,7 +114,7 @@ export default function GestionProjets() {
 
           <button
             style={{ ...styles.btn, background: "#2e7d32" }}
-            onClick={() => navigate("../ProjectForm")}
+            onClick={() => navigate("/Project3")}
           >
             + Nouveau projet
           </button>

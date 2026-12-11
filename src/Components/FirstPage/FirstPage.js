@@ -253,7 +253,7 @@ function FirstPage() {
             <h1>Tableau de bord</h1>
             <p className="heading-subtitle">Suivez l’activité de vos projets en un coup d’œil.</p>
           </div>
-          <button className="primary-action" type="button" onClick={() => navigateTo("/Project3")}>
+          <button className="primary-action" type="button" onClick={() => navigateTo("/GestionProjets")}>
             <FiPlus />
             Nouveau projet
           </button>
@@ -279,7 +279,7 @@ function FirstPage() {
                 <h2>Projets récents</h2>
                 <p>Les dernières opérations ajoutées à votre espace</p>
               </div>
-              <button type="button" className="text-button" onClick={() => navigateTo("/Project3")}>
+              <button type="button" className="text-button" onClick={() => navigateTo("/GestionProjets")}>
                 Voir tous les projets <FiChevronRight />
               </button>
             </div>
