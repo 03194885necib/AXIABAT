@@ -5,7 +5,7 @@ function Home() {
 const navigate=useNavigate()
    
 const go = () => {
-    navigate("/template/Projects"); // Redirection sans rechargement
+    navigate("/template/GestionProjets"); // Redirection sans rechargement
 };
   return (  
     <div>  
@@ -15,7 +15,7 @@ const go = () => {
                     
                     <div>
                         <div className="numbers" >
-                            Projects</div>
+                            Gestion des projets</div>
                         <div className="cardName">liste</div>
                     </div>
                   
