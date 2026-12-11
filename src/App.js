@@ -200,6 +200,14 @@ function App() {
         }
       />
       <Route
+        path="/GestionProjets"
+        element={
+          <ProtectedRoute>
+            <GestionProjets />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/Project3"
         element={
           <ProtectedRoute>
