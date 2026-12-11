@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { collection, getDocs, doc, updateDoc } from "firebase/firestore";
+import { collection, getDocs, doc, updateDoc, writeBatch, query, where } from "firebase/firestore";
 import { db } from "../../firebase";
 import BackToHome from "../../Components/shared/BackToHome";
 
@@ -84,6 +84,43 @@ export default function GestionProjets() {
     } catch (e) {
       console.error(e);
       setError("Échec de l'enregistrement (droits insuffisants ou connexion).");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selected) return;
+    const ok = window.confirm(
+      `Supprimer définitivement le projet « ${selected.name || selected.docId} » et ses articles ?\n\nLes décomptes, journaux et délais liés ne sont PAS supprimés.\nCette action est irréversible.`
+    );
+    if (!ok) return;
+    setSaving(true);
+    setError("");
+    try {
+      const ids = [selected.docId];
+      if (selected.id && selected.id !== selected.docId) ids.push(String(selected.id));
+      const refs = [];
+      for (const pid of ids) {
+        const snap = await getDocs(
+          query(collection(db, "articlesProjet"), where("projectId", "==", pid))
+        );
+        snap.docs.forEach((d) => refs.push(d.ref));
+      }
+      if (refs.length > 498) {
+        setError("Trop d'articles (" + refs.length + ") pour une suppression en un lot. Contactez l'administrateur.");
+        return;
+      }
+      const batch = writeBatch(db);
+      refs.forEach((r) => batch.delete(r));
+      batch.delete(doc(db, "projets", selected.docId));
+      await batch.commit();
+      setProjets((prev) => prev.filter((p) => p.docId !== selected.docId));
+      setSelectedId("");
+      setEditMode(false);
+    } catch (e) {
+      console.error(e);
+      setError("Échec de la suppression (droits insuffisants ou connexion). Rien n'a été supprimé.");
     } finally {
       setSaving(false);
     }
@@ -174,9 +211,14 @@ export default function GestionProjets() {
                   </button>
                 </>
               ) : (
-                <button style={{ ...styles.btn, background: "#ef6c00" }} onClick={startEdit}>
-                  Modifier
-                </button>
+                <>
+                  <button style={{ ...styles.btn, background: "#ef6c00" }} onClick={startEdit} disabled={saving}>
+                    Modifier
+                  </button>
+                  <button style={{ ...styles.btn, background: "#c62828" }} onClick={handleDelete} disabled={saving}>
+                    {saving ? "Suppression…" : "Supprimer"}
+                  </button>
+                </>
               )}
             </div>
           </div>
