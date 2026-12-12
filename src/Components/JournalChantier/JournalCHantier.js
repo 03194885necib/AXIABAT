@@ -52,7 +52,10 @@ export default function JournalChantier() {
       setLoadingProjets(true);
       try {
         const snap = await getDocs(collection(db, "projets"));
-        setProjets(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+        setProjets(snap.docs.map((d) => {
+          const x = d.data();
+          return { ...x, id: d.id, docId: d.id, nomProjet: x.name ?? x.nomProjet ?? "", numProjet: x.numProjet ?? x.id ?? "" };
+        }));
       } catch (err) { console.error(err); }
       finally { setLoadingProjets(false); }
     };
