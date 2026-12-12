@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { db } from "../../firebase"; 
-import { collection, addDoc } from 'firebase/firestore';
+import { collection, doc, writeBatch } from 'firebase/firestore';
 import ProjectDetailsForm from './ProjectDetailsForm';
 import ArticleSelection from './ArticleSelection';
 import BackToHome from "../../Components/shared/BackToHome";
@@ -21,7 +21,9 @@ const ProjectForm = () => {
   const handleFinalSubmit = async () => {
     try {
       // Enregistrer le projet dans Firebase
-      const projectRef = await addDoc(collection(db, 'projets'), {
+      const batch = writeBatch(db);
+      const projectRef = doc(collection(db, 'projets'));
+      batch.set(projectRef, {
         id: project.id,
         name: project.name,
         description:project.description,
@@ -33,9 +35,8 @@ const ProjectForm = () => {
       });
 
       // Enregistrer chaque articleProjet
-      const batch = [];
       for (const article of projectArticles) {
-        await addDoc(collection(db, 'projectArticles'), {
+        batch.set(doc(collection(db, 'articlesProjet')), {
           projectId: projectRef.id,
           articleId: article.id,
           designation: article.designation,
@@ -43,10 +44,12 @@ const ProjectForm = () => {
           quantite: article.quantite,
           unite: article.unite,
           valeurAjoutee: article.valeurAjoutee,
-          metal: article.metal,
+          metal: article.metal ?? null,
           createdAt: new Date()
         });
       }
+
+      await batch.commit(); // tout ou rien
 
       alert('Projet et articles enregistrés avec succès!');
       // Réinitialiser le formulaire
@@ -56,7 +59,7 @@ const ProjectForm = () => {
       setProjectArticles([]);
     } catch (error) {
       console.error("Erreur lors de l'enregistrement: ", error);
-      alert('Une erreur est survenue');
+      alert('Une erreur est survenue : ' + (error.code || error.message) + '\nAucune donnée n\'a été enregistrée.');
     }
   };
 
