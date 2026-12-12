@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { collection, getDocs, doc, updateDoc, writeBatch, query, where } from "firebase/firestore";
 import { db } from "../../firebase";
 import BackToHome from "../../Components/shared/BackToHome";
+import BordereauEditor from "./BordereauEditor";
 
 const FIELDS = [
   { key: "name", label: "Nom du projet", type: "text" },
@@ -191,6 +192,8 @@ export default function GestionProjets() {
                 )}
               </div>
             ))}
+
+            <BordereauEditor key={selected.docId + String(editMode)} project={selected} editable={editMode} />
 
             <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
               {editMode ? (
