@@ -133,7 +133,8 @@ export default function JournalChantier() {
       resetForm();
       setVue("liste");
     } catch (error) {
-      showToast("Erreur lors de l'enregistrement.", "error");
+      console.error(error);
+      showToast("Erreur lors de l'enregistrement : " + (error?.code || error?.message || String(error)) + ".", "error");
     } finally { setSaving(false); }
   };
 
