@@ -205,7 +205,12 @@ export default function GestionProjets() {
       autoTable(pdf, {
         startY: 26,
         head: [["Rubrique", "Valeur"]],
-        body: FIELDS.map((f) => [pdfText(f.label), pdfText(selected[f.key] || "-")]),
+        body: FIELDS.flatMap((f) => {
+          const ligne = [pdfText(f.label), pdfText(selected[f.key] || (f.key === "delaiJours" ? delaiOf(selected) : "") || "-")];
+          if (f.key !== "delaiJours") return [ligne];
+          const fin = selected.dateDebut && delaiOf(selected) !== "" ? addDays(selected.dateDebut, delaiOf(selected)) : selected.dateFin;
+          return [[pdfText("Date de fin (debut + delai)"), pdfText(fmtDate(fin))], ligne];
+        }),
         styles: { fontSize: 10 },
         headStyles: { fillColor: [21, 101, 192] },
         columnStyles: { 0: { cellWidth: 55, fontStyle: "bold" } },
@@ -310,6 +315,7 @@ export default function GestionProjets() {
                   <strong style={{ whiteSpace: "pre-wrap" }}>{selected[f.key] || "—"}</strong>
                 )}
               </div>
+              </React.Fragment>
             ))}
 
             <div style={{ marginTop: 6 }}>
