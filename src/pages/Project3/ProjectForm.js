@@ -7,7 +7,7 @@ import BackToHome from "../../Components/shared/BackToHome";
 
 const ProjectForm = () => {
   const [step, setStep] = useState(1);
-  const [project, setProject] = useState({ id: '', name: '',description:"",banque:'',dateDebut:"",delai:"",dateFin:"" });
+  const [project, setProject] = useState({ id: '', name: '', description: "", entreprise: '', banque: '', dateDebut: "", delaiJours: "", delai: "", dateFin: "" });
   const [selectedArticles, setSelectedArticles] = useState([]);
   const [projectArticles, setProjectArticles] = useState([]);
 
@@ -20,6 +20,19 @@ const ProjectForm = () => {
   // Finaliser la création du projet
   const handleFinalSubmit = async () => {
     try {
+      const toNum = (v) => {
+        const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.'));
+        return String(v ?? '').trim() !== '' && Number.isFinite(n) && n >= 0 ? n : null;
+      };
+      for (const a of projectArticles) {
+        const q = toNum(a.quantiteArticle ?? a.quantite);
+        const pr = toNum(a.prixArticle ?? a.prix);
+        if (q === null || pr === null) {
+          alert('Quantité ou prix unitaire manquant ou invalide pour : ' + (a.designation || a.id));
+          return;
+        }
+      }
+
       // Enregistrer le projet dans Firebase
       const batch = writeBatch(db);
       const clean = (o) => Object.fromEntries(
@@ -32,8 +45,10 @@ const ProjectForm = () => {
         description:project.description,
         banque:project.banque,
         dateDebut:project.dateDebut,
-        delai:project.dateFin,
-        dateFin:project.dateFin,
+        entreprise: project.entreprise ?? '',
+        delaiJours: Number.isInteger(project.delaiJours) ? project.delaiJours : null,
+        delai: project.dateFin,
+        dateFin: project.dateFin,
         createdAt: new Date()
       }));
 
@@ -43,8 +58,8 @@ const ProjectForm = () => {
           projectId: projectRef.id,
           articleId: article.id,
           designation: article.designation,
-          prix: article.prix,
-          quantite: article.quantite,
+          prix: toNum(article.prixArticle ?? article.prix),
+          quantite: toNum(article.quantiteArticle ?? article.quantite),
           unite: article.unite,
           valeurAjoutee: article.valeurAjoutee,
           metal: article.metal ?? null,
@@ -57,7 +72,7 @@ const ProjectForm = () => {
       alert('Projet et articles enregistrés avec succès!');
       // Réinitialiser le formulaire
       setStep(1);
-      setProject({ id: '', name: '' ,description:"",banque:'',dateDebut:"",delai:"",dateFin:""});
+      setProject({ id: '', name: '', description: "", entreprise: '', banque: '', dateDebut: "", delaiJours: "", delai: "", dateFin: "" });
       setSelectedArticles([]);
       setProjectArticles([]);
     } catch (error) {

@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { collection, getDocs, doc, writeBatch, query, where } from "firebase/firestore";
 import { db } from "../../firebase";
 
-// Nom du champ "prix de marché" dans articlesProjet (à confirmer : grep -rni march src)
-const PRIX_MARCHE = "prixMarche";
 const TVA_RATE = 0.19;
 
 const str = (v) => (v === undefined || v === null ? "" : String(v));
@@ -59,7 +57,6 @@ export default function BordereauEditor({ project, editable }) {
         unite: str(x.unite),
         quantite: str(x.quantite),
         prix: str(x.prix),
-        prixMarche: str(x[PRIX_MARCHE]),
         deleted: false,
       }));
       list.sort((a, b) => a.designation.localeCompare(b.designation));
@@ -82,7 +79,7 @@ export default function BordereauEditor({ project, editable }) {
   const addManual = () =>
     setRows((prev) => [
       ...prev,
-      { key: "new-" + Date.now() + "-" + prev.length, docId: null, articleId: "", designation: "", unite: "", quantite: "", prix: "", prixMarche: "", deleted: false, valeurAjoutee: null, metal: null },
+      { key: "new-" + Date.now() + "-" + prev.length, docId: null, articleId: "", designation: "", unite: "", quantite: "", prix: "", deleted: false, valeurAjoutee: null, metal: null },
     ]);
 
   const loadCatalog = async () => {
@@ -112,7 +109,6 @@ export default function BordereauEditor({ project, editable }) {
         unite: str(a.unite),
         quantite: "",
         prix: str(a.prix),
-        prixMarche: "",
         deleted: false,
         valeurAjoutee: a.valeurAjoutee ?? null,
         metal: a.metal ?? null,
@@ -134,14 +130,12 @@ export default function BordereauEditor({ project, editable }) {
 
   const totals = useMemo(() => {
     let ht = 0;
-    let marche = 0;
     activeRows.forEach((r) => {
       const q = num0(r.quantite);
       ht += q * num0(r.prix);
-      marche += q * num0(r.prixMarche);
     });
     const tva = ht * TVA_RATE;
-    return { ht, tva, ttc: ht + tva, marche };
+    return { ht, tva, ttc: ht + tva };
   }, [activeRows]);
 
   const handleSave = async () => {
@@ -157,12 +151,11 @@ export default function BordereauEditor({ project, editable }) {
       }
       const quantite = parseNum(r.quantite);
       const prix = parseNum(r.prix);
-      const pm = parseNum(r.prixMarche);
-      if (quantite === null || prix === null || pm === null) {
+      if (quantite === null || prix === null) {
         setError("Valeur numérique invalide (ou négative) pour : " + designation);
         return;
       }
-      payloads.push({ r, data: { designation, unite: r.unite.trim(), quantite, prix, [PRIX_MARCHE]: pm } });
+      payloads.push({ r, data: { designation, unite: r.unite.trim(), quantite, prix } });
     }
     const deletions = rows.filter((r) => r.deleted && r.docId);
     if (payloads.length + deletions.length > 499) {
@@ -215,7 +208,6 @@ export default function BordereauEditor({ project, editable }) {
                 <th style={s.th}>Unité</th>
                 <th style={s.th}>Quantité</th>
                 <th style={s.th}>Prix unitaire</th>
-                <th style={s.th}>Prix de marché</th>
                 <th style={s.th}>Montant</th>
                 {editable && <th style={s.th}></th>}
               </tr>
@@ -235,7 +227,6 @@ export default function BordereauEditor({ project, editable }) {
                     <td style={s.td}>{cell("unite", 60)}</td>
                     <td style={s.td}>{cell("quantite", 90)}</td>
                     <td style={s.td}>{cell("prix", 100)}</td>
-                    <td style={s.td}>{cell("prixMarche", 100)}</td>
                     <td style={s.td}>{fmt(montant)}</td>
                     {editable && (
                       <td style={s.td}>
@@ -248,7 +239,7 @@ export default function BordereauEditor({ project, editable }) {
                 );
               })}
               {rows.length === 0 && (
-                <tr><td style={s.td} colSpan={7}>Aucun article dans le bordereau de ce projet.</td></tr>
+                <tr><td style={s.td} colSpan={6}>Aucun article dans le bordereau de ce projet.</td></tr>
               )}
             </tbody>
           </table>
@@ -261,8 +252,6 @@ export default function BordereauEditor({ project, editable }) {
         <span>TVA ({Math.round(TVA_RATE * 100)} %) : {fmt(totals.tva)}</span>
         <br />
         <strong>Total TTC : {fmt(totals.ttc)}</strong>
-        <br />
-        <span>Total au prix de marché : {fmt(totals.marche)}</span>
       </p>
 
       {editable && (
