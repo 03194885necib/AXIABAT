@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { db } from "../../firebase";
 import {
-  collection, addDoc, getDocs, query, orderBy, serverTimestamp,
+  collection, addDoc, getDocs, query, orderBy, serverTimestamp, updateDoc, deleteDoc, doc,
 } from "firebase/firestore";
 import { useAuth } from "../../context/AuthContext";
 import ProjectSelector from "../shared/ProjectSelector";
@@ -28,6 +28,7 @@ export default function JournalChantier() {
   const [loadingJournaux, setLoadingJournaux] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
+  const [editingId, setEditingId] = useState(null);
 
   const [form, setForm] = useState({
     date: new Date().toISOString().split("T")[0],
@@ -97,11 +98,40 @@ export default function JournalChantier() {
   const removeTravaux = (i) => setTravaux((t) => t.filter((_, idx) => idx !== i));
 
   const resetForm = () => {
+    setEditingId(null);
     setForm({ date: new Date().toISOString().split("T")[0], temps: "Ensoleillé", horaireDebut: "08:00", horaireFin: "17:00", entreprise: projetSelectionne?.entreprise || "", missionControle: "", instructionsOuvrage: "", instructionsControle: "", observations: "" });
     setPersonnel([{ poste: "", nombre: "" }]);
     setMateriel([{ designation: "", quantite: "", etat: "marche" }]);
     setApprovisionnement([{ designation: "", quantite: "", unite: "" }]);
     setTravaux([{ designation: "", localisation: "", observations: "" }]);
+  };
+
+  const FORM_KEYS = ["date", "temps", "horaireDebut", "horaireFin", "entreprise", "missionControle", "instructionsOuvrage", "instructionsControle", "observations"];
+  const canEdit = ["admin", "chef_projet", "conducteur"].includes(userProfile?.role);
+  const canDelete = ["admin", "chef_projet"].includes(userProfile?.role);
+
+  const startEdit = (j) => {
+    const f = {};
+    FORM_KEYS.forEach((k) => { f[k] = j[k] ?? (k === "temps" ? "Ensoleillé" : ""); });
+    setForm(f);
+    setPersonnel(j.personnel && j.personnel.length ? j.personnel : [{ poste: "", nombre: "" }]);
+    setMateriel(j.materiel && j.materiel.length ? j.materiel : [{ designation: "", quantite: "", etat: "marche" }]);
+    setApprovisionnement(j.approvisionnement && j.approvisionnement.length ? j.approvisionnement : [{ designation: "", quantite: "", unite: "" }]);
+    setTravaux(j.travaux && j.travaux.length ? j.travaux : [{ designation: "", localisation: "", observations: "" }]);
+    setEditingId(j.id);
+    setVue("nouveau");
+  };
+
+  const handleDelete = async (j) => {
+    if (!window.confirm("Supprimer définitivement le journal du " + (j.date || "?") + " ? Cette action est irréversible.")) return;
+    try {
+      await deleteDoc(doc(db, "journauxDeChantier", j.id));
+      setJournaux((prev) => prev.filter((x) => x.id !== j.id));
+      showToast("Journal supprimé.");
+    } catch (error) {
+      console.error(error);
+      showToast("Suppression impossible : " + (error?.code || error?.message || String(error)) + ".", "error");
+    }
   };
 
   const validate = () => {
@@ -117,6 +147,19 @@ export default function JournalChantier() {
     if (err) { showToast(err, "error"); return; }
     setSaving(true);
     try {
+      if (editingId) {
+        await updateDoc(doc(db, "journauxDeChantier", editingId), {
+          ...form, personnel, materiel, approvisionnement, travaux,
+          updatedBy: currentUser?.uid || "",
+          updatedByName: userProfile?.displayName || currentUser?.email || "",
+          updatedAt: serverTimestamp(),
+        });
+        setJournaux((prev) => prev.map((x) => (x.id === editingId ? { ...x, ...form, personnel, materiel, approvisionnement, travaux } : x)));
+        showToast("Journal modifié avec succès !");
+        resetForm();
+        setVue("liste");
+        return;
+      }
       const docRef = await addDoc(collection(db, "journauxDeChantier"), {
         ...form,
         projetId: projetSelectionne.id,
@@ -138,7 +181,14 @@ export default function JournalChantier() {
     } finally { setSaving(false); }
   };
 
-  const handlePrint = () => {
+  const handlePrint = () => handlePrintData(form, personnel, materiel, approvisionnement, travaux);
+  const printEntry = (j) => {
+    const f = {};
+    FORM_KEYS.forEach((k) => { f[k] = j[k] ?? ""; });
+    handlePrintData(f, j.personnel || [], j.materiel || [], j.approvisionnement || [], j.travaux || []);
+  };
+
+  const handlePrintData = (form, personnel, materiel, approvisionnement, travaux) => {
     const win = window.open("", "_blank");
     const totalPersonnel = personnel.reduce((s, p) => s + parseInt(p.nombre || 0), 0);
     win.document.write(`<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"/>
@@ -374,6 +424,11 @@ export default function JournalChantier() {
                   <div style={s.journalFooter}>
                     <span style={s.journalAuthor}>Par : {j.createdByName || "—"}</span>
                     <span style={s.journalHoraires}>{j.horaireDebut} — {j.horaireFin}</span>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                    <button style={s.btnSecondary} onClick={() => printEntry(j)}>🖨️ Aperçu / PDF</button>
+                    {canEdit && <button style={s.btnSecondary} onClick={() => startEdit(j)}>✏️ Modifier</button>}
+                    {canDelete && <button style={{ ...s.btnSecondary, color: "#ef4444" }} onClick={() => handleDelete(j)}>🗑 Supprimer</button>}
                   </div>
                 </div>
               ))}
