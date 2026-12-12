@@ -13,6 +13,7 @@ const parseNum = (v) => {
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
 const num0 = (v) => parseNum(v) ?? 0;
+const norm = (t) => str(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 const fmt = (n) =>
   (Number.isFinite(n) ? n : 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -99,6 +100,12 @@ export default function BordereauEditor({ project, editable }) {
   const addFromCatalog = () => {
     const a = (catalog || []).find((x) => x.id === catalogId);
     if (!a) return;
+    const dejaPresent = rows.some((r) => !r.deleted && ((r.articleId && r.articleId === a.id) || norm(r.designation) === norm(a.designation)));
+    if (dejaPresent) {
+      setError("Cet article est déjà dans le bordereau : " + str(a.designation));
+      return;
+    }
+    setError("");
     setRows((prev) => [
       ...prev,
       {
@@ -156,6 +163,15 @@ export default function BordereauEditor({ project, editable }) {
         return;
       }
       payloads.push({ r, data: { designation, unite: r.unite.trim(), quantite, prix } });
+    }
+    const vus = new Set();
+    for (const { r } of payloads) {
+      const cle = norm(r.designation);
+      if (vus.has(cle)) {
+        setError("Article en double dans le bordereau : " + r.designation.trim());
+        return;
+      }
+      vus.add(cle);
     }
     const deletions = rows.filter((r) => r.deleted && r.docId);
     if (payloads.length + deletions.length > 499) {

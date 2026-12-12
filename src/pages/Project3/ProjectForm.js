@@ -33,6 +33,19 @@ const ProjectForm = () => {
         }
       }
 
+      const norm = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+      const vus = new Set();
+      const doublons = [];
+      for (const a of projectArticles) {
+        const cle = a.id ? 'id:' + a.id : 'des:' + norm(a.designation);
+        if (vus.has(cle)) doublons.push(a.designation || a.id);
+        vus.add(cle);
+      }
+      if (doublons.length > 0) {
+        alert('Article en double dans le bordereau : ' + doublons.join(', ') + '\nSupprimez les doublons avant de valider.');
+        return;
+      }
+
       // Enregistrer le projet dans Firebase
       const batch = writeBatch(db);
       const clean = (o) => Object.fromEntries(
