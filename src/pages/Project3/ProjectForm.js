@@ -22,8 +22,11 @@ const ProjectForm = () => {
     try {
       // Enregistrer le projet dans Firebase
       const batch = writeBatch(db);
+      const clean = (o) => Object.fromEntries(
+        Object.entries(o).map(([k, v]) => [k, v === undefined ? null : v])
+      );
       const projectRef = doc(collection(db, 'projets'));
-      batch.set(projectRef, {
+      batch.set(projectRef, clean({
         id: project.id,
         name: project.name,
         description:project.description,
@@ -32,11 +35,11 @@ const ProjectForm = () => {
         delai:project.dateFin,
         dateFin:project.dateFin,
         createdAt: new Date()
-      });
+      }));
 
       // Enregistrer chaque articleProjet
       for (const article of projectArticles) {
-        batch.set(doc(collection(db, 'articlesProjet')), {
+        batch.set(doc(collection(db, 'articlesProjet')), clean({
           projectId: projectRef.id,
           articleId: article.id,
           designation: article.designation,
@@ -46,7 +49,7 @@ const ProjectForm = () => {
           valeurAjoutee: article.valeurAjoutee,
           metal: article.metal ?? null,
           createdAt: new Date()
-        });
+        }));
       }
 
       await batch.commit(); // tout ou rien
