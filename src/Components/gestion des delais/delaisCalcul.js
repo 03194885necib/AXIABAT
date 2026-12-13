@@ -30,6 +30,10 @@ export const fmtDateFr = (iso) => {
   return d + "/" + m + "/" + y;
 };
 
+// Imputabilité par défaut : « Autre cause » = imputable à l'entreprise ; suspension et intempéries = non.
+// Anciens arrêts sans catégorie : non imputables (ils continuent d'être comptés comme avant).
+export const imputableParDefaut = (categorie) => categorie === "autre";
+
 // Valeurs par défaut des arrêts existants (anciens arrêts : catégorie « autre »)
 export const normaliserArret = (a = {}) => ({
   ...a,
@@ -38,7 +42,7 @@ export const normaliserArret = (a = {}) => ({
   dateDebut: a.dateDebut || "",
   dateFin: a.dateFin || "",
   motif: a.motif || "",
-  imputableEntreprise: typeof a.imputableEntreprise === "boolean" ? a.imputableEntreprise : false,
+  imputableEntreprise: typeof a.imputableEntreprise === "boolean" ? a.imputableEntreprise : (CATEGORIES[a.categorie] ? imputableParDefaut(a.categorie) : false),
   statut: STATUTS[a.statut] ? a.statut : "accepte",
 });
 
@@ -89,7 +93,7 @@ const arrondi2 = (n) => Math.round(n * 100) / 100;
 
 export function calculerDelais({
   dateDebut, delaiJours, arrets = [], dateAchevementReelle = "", aujourdhui = "",
-  montantTTC = 0, diviseurPenalite = DIVISEUR_PENALITE_DEFAUT, plafondPourcent = PLAFOND_PENALITE_DEFAUT,
+  montantTTC = 0, diviseurPenalite = DIVISEUR_PENALITE_DEFAUT, plafondPourcent = PLAFOND_PENALITE_DEFAUT, fraisEntrepreneur = 0,
 }) {
   const debut = parseIso(dateDebut);
   const delai = Number(delaiJours);
@@ -101,29 +105,30 @@ export function calculerDelais({
   const invalides = norm.filter((a) => validerArret(a, aujourdhui) !== "");
   const valides = norm.filter((a) => validerArret(a, aujourdhui) === "");
 
-  // Jours retenus = union des jours des arrêts retenus (un jour en chevauchement n'est compté qu'une fois),
-  // affectés par priorité suspension > intempéries > autre.
-  const vus = new Set();
-  const parCategorie = { suspension: 0, intemperies: 0, autre: 0 };
-  ORDRE.forEach((cat) => {
-    valides.filter((a) => a.categorie === cat && estRetenu(a)).forEach((a) => {
-      const b = bornes(a, aujourdhui);
-      for (let n = b[0]; n <= b[1]; n++) {
-        if (!vus.has(n)) { vus.add(n); parCategorie[cat] += 1; }
-      }
-    });
-  });
-  const joursRetenus = vus.size;
+  // Méthode du modèle Excel (K18 = I18 - (I28+I29+I30+I31)) : un arrêt retenu hors suspension qui chevauche,
+  // même partiellement, une suspension retenue est déduit EN ENTIER des jours de la suspension.
+  const intervalle = (x) => bornes(x, aujourdhui);
+  const retenus = valides.filter((x) => estRetenu(x) && intervalle(x) !== null);
+  const suspensions = retenus.filter((x) => x.categorie === "suspension");
+  const autres = retenus.filter((x) => x.categorie !== "suspension");
+  const chevauche = (x) => {
+    const i = intervalle(x);
+    return suspensions.some((sp) => { const c = intervalle(sp); return i[0] <= c[1] && c[0] <= i[1]; });
+  };
+  const suspensionBrute = suspensions.reduce((t, x) => t + joursArret(x, aujourdhui), 0);
+  const joursChevauches = autres.filter(chevauche).reduce((t, x) => t + joursArret(x, aujourdhui), 0);
+  const parCategorie = { suspension: Math.max(0, suspensionBrute - joursChevauches), intemperies: 0, autre: 0 };
+  autres.forEach((x) => { parCategorie[x.categorie] += joursArret(x, aujourdhui); });
+  const joursRetenus = parCategorie.suspension + parCategorie.intemperies + parCategorie.autre;
   const joursBruts = valides.reduce((t, a) => t + joursArret(a, aujourdhui), 0);
 
   const finInitiale = debut !== null && delaiValide ? debut + delai : null;
   const finActualisee = finInitiale !== null ? finInitiale + joursRetenus : null;
 
+  // Modèle Excel (I8) : jours écoulés = aujourd'hui - début + 1 - total des arrêts retenus.
   let joursEcoules = 0;
   if (debut !== null && aujd !== null && aujd >= debut) {
-    let arretsAvant = 0;
-    vus.forEach((n) => { if (n <= aujd) arretsAvant += 1; });
-    joursEcoules = Math.max(0, aujd - debut + 1 - arretsAvant);
+    joursEcoules = Math.max(0, aujd - debut + 1 - joursRetenus);
   }
 
   const ref = reelle !== null ? reelle : aujd;
@@ -139,12 +144,14 @@ export function calculerDelais({
   const penaliteBrute = arrondi2(joursRetard * (ttc / div));
   const plafondMontant = plafondPct > 0 ? arrondi2((ttc * plafondPct) / 100) : null;
   const penaliteEstimee = plafondMontant !== null ? Math.min(penaliteBrute, plafondMontant) : penaliteBrute;
+  // CCAP 48-2 : frais des moyens de l'Ingénieur, à la charge de l'entrepreneur (hors plafond de 48-3).
+  const frais = nombrePositif(fraisEntrepreneur);
 
   return {
     finInitiale: finInitiale !== null ? isoFromDay(finInitiale) : "",
     finActualisee: finActualisee !== null ? isoFromDay(finActualisee) : "",
     joursRetenus, joursBruts,
-    joursChevauches: valides.filter(estRetenu).reduce((t, a) => t + joursArret(a, aujourdhui), 0) - joursRetenus,
+    joursChevauches,
     parCategorie, arretsInvalides: invalides.length,
     joursEcoules,
     avancementDelai: delaiValide && delai > 0 ? joursEcoules / delai : 0,
@@ -155,5 +162,6 @@ export function calculerDelais({
     penaliteJour, penaliteBrute, plafondMontant,
     plafondAtteint: plafondMontant !== null && penaliteBrute > plafondMontant,
     penaliteEstimee,
+    fraisEntrepreneur: frais, totalIncidences: arrondi2(penaliteEstimee + frais),
   };
 }

@@ -26,13 +26,36 @@ test("total des jours bruts = 172 + 134", () => {
   expect(calculerDelais({ ...base, arrets: [susp, ...pluie] }).joursBruts).toBe(306);
 });
 
-test("chevauchements comptés une seule fois (29 jours de pluie dans la suspension)", () => {
-  const r = calculerDelais({ ...base, arrets: [susp, ...pluie] });
-  expect(r.parCategorie.suspension).toBe(172);
-  expect(r.parCategorie.intemperies).toBe(105);
-  expect(r.joursRetenus).toBe(277);
-  expect(r.joursChevauches).toBe(29);
-  expect(r.finActualisee).toBe(addDaysIso("2025-08-12", 277));
+test("méthode du modèle Excel : 271 jours, fin 10/05/2026, retard 9 jours", () => {
+  const r = calculerDelais({ ...base, arrets: [susp, ...pluie], dateAchevementReelle: "2026-05-19" });
+  expect(r.parCategorie.suspension).toBe(137); // K18
+  expect(r.parCategorie.intemperies).toBe(134); // J52
+  expect(r.joursChevauches).toBe(35); // I28+I29+I30+I31
+  expect(r.joursRetenus).toBe(271); // J53
+  expect(r.finActualisee).toBe("2026-05-10"); // J13
+  expect(r.joursRetard).toBe(9); // I54
+});
+
+test("imputabilité par défaut selon la catégorie", () => {
+  expect(normaliserArret({ categorie: "autre" }).imputableEntreprise).toBe(true);
+  expect(normaliserArret({ categorie: "suspension" }).imputableEntreprise).toBe(false);
+  expect(normaliserArret({ categorie: "intemperies" }).imputableEntreprise).toBe(false);
+  expect(normaliserArret({ categorie: "autre", imputableEntreprise: false }).imputableEntreprise).toBe(false);
+  const r = calculerDelais({ ...base, arrets: [{ categorie: "autre", dateDebut: "2025-01-01", dateFin: "2025-01-10" }] });
+  expect(r.joursRetenus).toBe(0);
+});
+
+test("suspension d'un jour ou sans date de reprise ne plante pas", () => {
+  const a = { ...base, aujourdhui: "" };
+  expect(calculerDelais({ ...a, arrets: [{ categorie: "suspension", dateDebut: "2025-03-07", dateFin: "2025-03-07" }] }).joursRetenus).toBe(0);
+  expect(calculerDelais({ ...a, arrets: [{ categorie: "suspension", dateDebut: "2025-03-07" }] }).joursRetenus).toBe(0);
+});
+
+test("CCAP 48-2 : frais de l'entrepreneur hors plafond, ajoutés aux incidences", () => {
+  const r = calculerDelais({ ...base, arrets: [], dateAchevementReelle: "2026-01-20", montantTTC: 1000000, fraisEntrepreneur: "12 500,50" });
+  expect(r.penaliteEstimee).toBe(50000);
+  expect(r.fraisEntrepreneur).toBe(12500.5);
+  expect(r.totalIncidences).toBe(62500.5);
 });
 
 test("arrêts non retenus : imputable, en attente, refusé", () => {

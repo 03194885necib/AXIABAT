@@ -14,7 +14,7 @@ const nb = (n) =>
   t((Number.isFinite(n) ? n : 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pct = (x) => t(((Number.isFinite(x) ? x : 0) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %");
 
-export function exportDelaisPdf({ projet = {}, dateDebut, delaiJours, calcul, arrets = [], historique = [], dateAchevementReelle = "", aujourdhui = "" }) {
+export function exportDelaisPdf({ projet = {}, dateDebut, delaiJours, calcul, arrets = [], historique = [], dateAchevementReelle = "", aujourdhui = "", referenceFrais = "CCAP art. 48-2", noteFrais = "" }) {
   const pdf = new jsPDF();
   const bleu = [21, 101, 192];
   const suite = () => pdf.lastAutoTable.finalY + 8;
@@ -57,7 +57,7 @@ export function exportDelaisPdf({ projet = {}, dateDebut, delaiJours, calcul, ar
       a.imputableEntreprise ? "Oui" : "Non", t(STATUTS[a.statut]), estRetenu(a) ? "Oui" : "Non", t(a.motif || ""),
     ]),
     foot: [[
-      { content: "Total des jours retenus (chevauchements comptes une fois)", colSpan: 4 },
+      { content: "Total des jours retenus (methode du modele Excel)", colSpan: 4 },
       t(calcul.joursRetenus), "", "", "", "",
     ]],
     styles: { fontSize: 8 }, headStyles: { fillColor: bleu },
@@ -74,7 +74,7 @@ export function exportDelaisPdf({ projet = {}, dateDebut, delaiJours, calcul, ar
   // 3. Pénalités
   autoTable(pdf, {
     startY: suite(),
-    head: [["Penalites de retard (CCAP art. 48)", ""]],
+    head: [["Penalites de retard et incidences financieres (CCAP art. 48)", ""]],
     body: [
       ["Montant TTC des travaux executes", nb(calcul.montantTTC)],
       ["Taux journalier", t("1/" + calcul.diviseurPenalite)],
@@ -83,6 +83,9 @@ export function exportDelaisPdf({ projet = {}, dateDebut, delaiJours, calcul, ar
       ["Penalite avant plafond", nb(calcul.penaliteBrute)],
       ["Plafond (" + calcul.plafondPourcent + " % du TTC)", calcul.plafondMontant === null ? "sans plafond" : nb(calcul.plafondMontant)],
       ["Penalite estimee" + (calcul.plafondAtteint ? " (plafond atteint)" : ""), nb(calcul.penaliteEstimee)],
+      ["Frais supportes par l'entrepreneur" + (referenceFrais ? " (" + t(referenceFrais) + ")" : ""), nb(calcul.fraisEntrepreneur)],
+      ...(noteFrais ? [["Note sur les frais", t(noteFrais)]] : []),
+      ["Total des incidences financieres", nb(calcul.totalIncidences)],
     ],
     styles: { fontSize: 9 }, headStyles: { fillColor: bleu },
     columnStyles: { 0: { cellWidth: 75, fontStyle: "bold" }, 1: { halign: "right" } },
