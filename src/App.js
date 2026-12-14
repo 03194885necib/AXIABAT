@@ -33,6 +33,7 @@ import MesArticles from "./Components/Articles/Articles";
 import BaseArticles from "./Components/BaseArticles/BaseArticles";
 import JournalCHantier from "./Components/JournalChantier/JournalCHantier.js";
 import Delais from "./Components/gestion des delais/GestionDelais.js";
+import SuiviDelaisCcap from "./Components/gestion des delais/SuiviDelaisCcap.js";
 import Decompte from "./Components/Décompte/Décompte.js";
 import DecompteForm from "./Components/Décompte/DécompteForm.js";
 import Rapport from "./Components/Rapport/Rapport.js";
@@ -181,6 +182,15 @@ function App() {
         element={
           <ProtectedRoute>
             <Delais />
+          </ProtectedRoute>
+        }
+      />
+            {/* Nouveau module AXIABAT - Gestion des délais CCAP */}
+      <Route
+        path="/SuiviDelais"
+        element={
+          <ProtectedRoute>
+            <SuiviDelaisCcap />
           </ProtectedRoute>
         }
       />
