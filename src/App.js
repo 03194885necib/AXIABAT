@@ -23,6 +23,7 @@ import Catégorie from "./pages/Catégories/Categorie";
 import Test from "./pages/Project/test";
 import AjouterProjet from "./pages/Project2/Project2";
 import ProjectForm from "./pages/Project3/ProjectForm";
+import SuiviDelais from "./Components/gestion des delais/SuiviDelaisCcap";
 import GestionProjets from "./pages/Project3/GestionProjets";
 import TestProjet from "./Components/FicheProjet/TestProjet";
 import FirstPage from "./Components/FirstPage/FirstPage";
@@ -204,6 +205,14 @@ function App() {
         element={
           <ProtectedRoute>
             <GestionProjets />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/SuiviDelais"
+        element={
+          <ProtectedRoute>
+            <SuiviDelais />
           </ProtectedRoute>
         }
       />

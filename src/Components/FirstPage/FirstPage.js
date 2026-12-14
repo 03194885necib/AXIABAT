@@ -31,7 +31,7 @@ const navigationItems = [
   { key: "dashboard", label: "Tableau de bord", icon: FiGrid, route: "/FirstPage" },
   { key: "projects", label: "Projets", icon: FiFolder, route: "/Project3" },
   { key: "journal", label: "Journal de chantier", icon: FiBookOpen, route: "/JournalChantier" },
-  { key: "delais", label: "Gestion des délais", icon: FiClock, route: "/Délais" },
+  { key: "delais", label: "Gestion des délais", icon: FiClock, route: "/SuiviDelais" },
   { key: "budget", label: "Suivi budgétaire", icon: FiCreditCard, route: "/Décompte" },
   { key: "kpi", label: "Tableau de bord KPI", icon: FiBarChart2, route: "/GlobalDash" },
   { key: "reports", label: "Rapports PDF", icon: FiFileText, route: "/Rapport" },
@@ -331,7 +331,7 @@ function FirstPage() {
             <div className="quick-actions">
               <QuickAction icon={FiPlus} label="Nouveau projet" route="/Project3" onClick={navigateTo} color="blue" />
               <QuickAction icon={FiBookOpen} label="Saisir journal" route="/JournalChantier" onClick={navigateTo} color="green" />
-              <QuickAction icon={FiClock} label="Déclarer un arrêt" route="/Délais" onClick={navigateTo} color="orange" />
+              <QuickAction icon={FiClock} label="Déclarer un arrêt" route="/SuiviDelais" onClick={navigateTo} color="orange" />
               <QuickAction icon={FiFileText} label="Générer un rapport" route="/Rapport" onClick={navigateTo} color="purple" />
             </div>
           </section>

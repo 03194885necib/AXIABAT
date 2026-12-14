@@ -22,7 +22,7 @@ const navigationItems = [
   { label: "Home", icon: FiGrid, route: "/home" },
   { label: "Projets", icon: FiFolder, route: "/GestionProjets" },
   { label: "Journal", icon: FiBookOpen, route: "/JournalChantier" },
-  { label: "Délais", icon: FiClock, route: "/Délais" },
+  { label: "Délais", icon: FiClock, route: "/SuiviDelais" },
   { label: "Budget", icon: FiCreditCard, route: "/BudgetDashboard" },
   { label: "Tableau de bord", icon: FiGrid, route: "/FirstPage" },
   { label: "Reporting", icon: FiFileText, route: "/Rapport" },
@@ -49,7 +49,7 @@ const modules = [
     icon: FiClock,
     title: "Gestion des délais",
     description: "Suivre les délais contractuels, les arrêts et les retards.",
-    route: "/Délais",
+    route: "/SuiviDelais",
     tone: "orange",
   },
   {

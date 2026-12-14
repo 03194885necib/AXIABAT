@@ -33,13 +33,15 @@ const C = {
 // Calculer durée entre deux dates (jours)
 const dureeJours = (d1, d2) => {
   if (!d1 || !d2) return 0;
-  return Math.max(0, Math.ceil((new Date(d2) - new Date(d1)) / 86400000));
+  return Math.max(0, Math.ceil((new Date(d2) - new Date(d1)) / 86400000)) || 0;
 };
 
 // Ajouter des jours à une date
 const addJours = (date, jours) => {
   const d = new Date(date);
-  d.setDate(d.getDate() + jours);
+  const n = Number(jours);
+  if (!date || Number.isNaN(d.getTime()) || !Number.isFinite(n)) return "";
+  d.setDate(d.getDate() + n);
   return d.toISOString().split("T")[0];
 };
 
