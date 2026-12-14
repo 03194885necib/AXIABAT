@@ -14,7 +14,19 @@ const nb = (n) =>
   t((Number.isFinite(n) ? n : 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const pct = (x) => t(((Number.isFinite(x) ? x : 0) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %");
 
-export function exportDelaisPdf({ projet = {}, dateDebut, delaiJours, calcul, arrets = [], historique = [], dateAchevementReelle = "", aujourdhui = "", referenceFrais = "CCAP art. 48-2", noteFrais = "" }) {
+export function exportDelaisPdf({
+  projet = {},
+  dateDebut,
+  delaiJours,
+  calcul,
+  arrets = [],
+  historique = [],
+  dateAchevementReelle = "",
+  dateReceptionProvisoire = "",
+  aujourdhui = "",
+  referenceFrais = "CCAP art. 48-2",
+  noteFrais = ""
+}) {
   const pdf = new jsPDF();
   const bleu = [21, 101, 192];
   const suite = () => pdf.lastAutoTable.finalY + 8;
@@ -37,6 +49,7 @@ export function exportDelaisPdf({ projet = {}, dateDebut, delaiJours, calcul, ar
       ["Jours d'arret retenus", t(calcul.joursRetenus)],
       ["Date de fin actualisee", fmtDateFr(calcul.finActualisee)],
       [dateAchevementReelle ? "Date d'achevement reelle" : "Situation au", fmtDateFr(dateAchevementReelle || aujourdhui)],
+      ["Date de reception provisoire", dateReceptionProvisoire ? fmtDateFr(dateReceptionProvisoire) : "-"],
       ["Jours de retard", t(calcul.joursRetard)],
       ["Jours d'avance", t(calcul.joursAvance)],
       ["Jours ecoules (hors arrets retenus)", t(calcul.joursEcoules)],

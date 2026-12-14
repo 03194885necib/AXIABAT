@@ -50,6 +50,7 @@ export function SuiviDelaisProjet({ project }) {
   const [arrets, setArrets] = useState([]);
   const [historique, setHistorique] = useState([]);
   const [achevement, setAchevement] = useState("");
+  const [receptionProvisoire, setReceptionProvisoire] = useState("");
   const [montantTTC, setMontantTTC] = useState("");
   const [diviseur, setDiviseur] = useState("2000");
   const [plafond, setPlafond] = useState("5");
@@ -79,6 +80,7 @@ export function SuiviDelaisProjet({ project }) {
       setArrets(Array.isArray(d.arrets) ? d.arrets.map(normaliserArret) : []);
       setHistorique(Array.isArray(d.historique) ? d.historique : []);
       setAchevement(str(d.dateAchevementReelle));
+setReceptionProvisoire(str(d.dateReceptionProvisoire));
       setDiviseur(d.diviseurPenalite ? str(d.diviseurPenalite) : "2000");
       setPlafond(d.plafondPourcent !== undefined ? str(d.plafondPourcent) : "5");
       setFrais(d.fraisEntrepreneur ? str(d.fraisEntrepreneur) : "");
@@ -190,14 +192,32 @@ const majArret = (i, champ, v) => {
     }
     const ttc = nonNeg(montantTTC), div = nonNeg(diviseur), pl = nonNeg(plafond), fr = nonNeg(frais);
     if (ttc === null || div === null || pl === null || fr === null) { setError("Montant, taux, plafond ou frais : valeur numérique invalide."); return; }
-    if (achevement && !parseIso(achevement)) { setError("Date d'achèvement invalide."); return; }
+    if (achevement && !parseIso(achevement)) {
+  setError("Date d'achèvement invalide.");
+  return;
+}
+
+if (receptionProvisoire && !parseIso(receptionProvisoire)) {
+  setError("Date de réception provisoire invalide.");
+  return;
+}
+
+if (
+  achevement &&
+  receptionProvisoire &&
+  receptionProvisoire < achevement
+) {
+  setError("La réception provisoire ne peut pas précéder l'achèvement réel.");
+  return;
+}
     setSaving(true);
     try {
       const payload = {
         arrets: arrets.map((x) => { const a = normaliserArret(x); return { categorie: a.categorie, os: a.os, dateDebut: a.dateDebut, dateFin: a.dateFin, motif: a.motif, imputableEntreprise: a.imputableEntreprise, statut: a.statut }; }),
         historique: historique.map((h) => ({ version: str(h.version), date: str(h.date), observation: str(h.observation) })),
         dateAchevementReelle: achevement || "",
-        montantTTC: ttc, diviseurPenalite: div || 2000, plafondPourcent: pl, fraisEntrepreneur: fr,
+dateReceptionProvisoire: receptionProvisoire || "",
+montantTTC: ttc, diviseurPenalite: div || 2000, plafondPourcent: pl, fraisEntrepreneur: fr,
         referenceFrais: referenceFrais.trim(), noteFrais: noteFrais.trim(),
       };
       await setDoc(doc(db, "deadlines", project.docId), { suiviCcap: payload, suiviCcapMajLe: serverTimestamp() }, { merge: true });
@@ -214,7 +234,11 @@ const majArret = (i, champ, v) => {
     try {
       exportDelaisPdf({
         projet: project, dateDebut: project.dateDebut, delaiJours: delaiProjet(project), calcul, arrets, historique,
-        dateAchevementReelle: achevement, aujourdhui: aujourdhuiIso(), referenceFrais, noteFrais,
+       dateAchevementReelle: achevement,
+dateReceptionProvisoire: receptionProvisoire,
+aujourdhui: aujourdhuiIso(),
+referenceFrais,
+noteFrais,
       });
     } catch (e) { console.error(e); setError("PDF impossible : " + (e?.message || String(e))); }
   };
@@ -338,9 +362,25 @@ const majArret = (i, champ, v) => {
       <div style={s.box}>
         <h3 style={s.h}>Pénalités de retard et incidences financières (CCAP art. 48)</h3>
         <div style={s.row}>
-          <label style={s.lab}>Date d'achèvement (réception provisoire)
-            <input type="date" style={s.inp} value={achevement} onChange={(e) => setAchevement(e.target.value)} />
-          </label>
+          <label style={s.lab}>
+  Date d'achèvement réel des travaux
+  <input
+    type="date"
+    style={s.inp}
+    value={achevement}
+    onChange={(e) => setAchevement(e.target.value)}
+  />
+</label>
+
+<label style={s.lab}>
+  Date de réception provisoire (PV)
+  <input
+    type="date"
+    style={s.inp}
+    value={receptionProvisoire}
+    onChange={(e) => setReceptionProvisoire(e.target.value)}
+  />
+</label>
           <label style={s.lab}>Montant TTC des travaux exécutés
             <input style={{ ...s.inp, width: 160 }} value={montantTTC} onChange={(e) => setMontantTTC(e.target.value)} />
           </label>
